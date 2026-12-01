@@ -186,11 +186,6 @@ function topicFor(message){
 }
 function recordTopic(topic){if(!Object.hasOwn(TOPICS,topic))topic='other';run('INSERT INTO chat_topic_stats(topic,count) VALUES(?,1) ON CONFLICT(topic) DO UPDATE SET count=count+1',topic)}
 function recordFeedback(topic,vote){if(!Object.hasOwn(TOPICS,topic)||!['up','down'].includes(vote))return false;run('INSERT INTO chat_feedback_stats(topic,vote,count) VALUES(?,?,1) ON CONFLICT(topic,vote) DO UPDATE SET count=count+1',topic,vote);return true}
-function insights(){
- const questions=all('SELECT topic,count FROM chat_topic_stats ORDER BY count DESC,topic').map(x=>({topic:x.topic,label:TOPICS[x.topic]||TOPICS.other,count:x.count}));
- const feedback=all('SELECT topic,vote,count FROM chat_feedback_stats ORDER BY topic,vote').map(x=>({topic:x.topic,label:TOPICS[x.topic]||TOPICS.other,vote:x.vote,count:x.count}));
- return{questions,feedback};
-}
 
 const PLACEHOLDER_KEYS=new Set(['your_actual_gemini_api_key','replace-with-your-server-side-key','replace_with_your_server_side_key','paste-your-gemini-api-key-here','your_gemini_api_key','your-gemini-api-key']);
 function geminiConfig(){
@@ -307,4 +302,4 @@ if(!response2.ok){
  return text.slice(0,2000);
 }
 
-module.exports={reply,ChatError,topicFor,recordTopic,recordFeedback,insights};
+module.exports={reply,ChatError,topicFor,recordTopic,recordFeedback};

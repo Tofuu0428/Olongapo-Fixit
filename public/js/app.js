@@ -7,7 +7,7 @@ async function route(){
   if(v==='logout'){await api('logout',{});disconnectRealtime();ME=null;SELF_PROFILE=null;S={barangays:[],users:[],reports:[],notifs:[],logs:[],formerOfficials:{}};nav();toast('You have been logged out.');return go('#/login')}
   if(ME&&(v==='login'||v==='register'))return go('#/dash');
   nav();A.classList.toggle('citywide-dashboard-page',v==='dash'&&ME&&ME.role==='admin');A.classList.toggle('analytics-dashboard-page',v==='analytics'&&ME&&['admin','brgy'].includes(ME.role));if(v==='analytics'&&typeof resetAnalyticsReportsCache==='function')resetAnalyticsReportsCache();window.scrollTo(0,0);
-  const V={'':home,track:track,community:community,login:login,register:register,dash:dash,profile:profile,reports:reports,new:newRep,notifs:notifs,map:mapV,analytics:analytics,residents:residents,resident:()=>residentDetail(+p[2]),barangays:barangays,users:users,'chat-insights':chatInsights,logs:logs,r:()=>detail(+p[2]),b:()=>bprofile(+p[2])};
+  const V={'':home,track:track,community:community,login:login,register:register,dash:dash,profile:profile,reports:reports,new:newRep,notifs:notifs,map:mapV,analytics:analytics,residents:residents,resident:()=>residentDetail(+p[2]),barangays:barangays,users:users,logs:logs,r:()=>detail(+p[2]),b:()=>bprofile(+p[2])};
   await (V[v]||home)();
  }catch(e){nav();A.innerHTML='<div class="card err">'+esc(e.message)+'</div>'}
  finally{if(n===routeN)A.classList.remove('busy')}}

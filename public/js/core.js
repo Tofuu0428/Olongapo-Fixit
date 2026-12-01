@@ -54,7 +54,7 @@ function go(h){location.hash=h}
 function goto(h){if(location.hash===h)route();else location.hash=h}
 const ROLE={admin:'Super Admin',brgy:'Barangay Official',res:'Resident'};
 const STAFF=[['Dashboard','#/dash'],['Reports','#/reports'],['Map','#/map'],['Analytics','#/analytics']];
-const LINKS={admin:STAFF.concat([['Residents','#/residents'],['Barangays','#/barangays'],['Users','#/users'],['Chat Insights','#/chat-insights'],['Logs','#/logs']]),brgy:STAFF.concat([['Residents','#/residents']]),res:[['Home','#/dash'],['Report a Problem','#/new'],['My Reports','#/reports'],['Track','#/track']]};
+const LINKS={admin:STAFF.concat([['Residents','#/residents'],['Barangays','#/barangays'],['Users','#/users'],['Logs','#/logs']]),brgy:STAFF.concat([['Residents','#/residents']]),res:[['Home','#/dash'],['Report a Problem','#/new'],['My Reports','#/reports'],['Track','#/track']]};
 const PUBNAV=[['Home','#/'],['Track','#/track'],['Community','#/community'],['Login','#/login'],['Register','#/register']];
 function nav(){
   const cur=location.hash||'#/',lk=(l,n)=>`<a class="lk ${cur===l[1]?'on':''}" href="${l[1]}"${cur===l[1]?' aria-current="page"':''}>${l[0]}${n?`<span class="n">${n}</span>`:''}</a>`;
