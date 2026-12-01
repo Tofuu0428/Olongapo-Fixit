@@ -93,8 +93,8 @@ function newRep(){if(!guard(['res']))return;PH='';LOCATION_PH='';submittingRepor
  </section>
 <section class="report-step" aria-labelledby="photo-title"><h3 id="photo-title">3. Add two photos <span class="required-label">(required)</span></h3>
   <div class="report-image-grid">
-   <div class="report-image-field"><label for="nf" class="report-image-label">Main Object Image <span class="reg-req">*</span></label><input id="nf" class="photo-file-input" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onchange="prevMainObject(this)"><p class="field-help">JPG, PNG or WEBP · Max 5 MB</p><div id="npv" class="photo-preview" role="status" aria-live="polite"></div><button type="button" class="btn o" onclick="replaceMainObject()">Replace / Remove</button></div>
-   <div class="report-image-field"><label for="nlf" class="report-image-label">Location Image <span class="reg-req">*</span></label><input id="nlf" class="photo-file-input" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onchange="prevLocationImage(this)"><p class="field-help">JPG, PNG or WEBP · Max 5 MB</p><div id="nlpv" class="photo-preview" role="status" aria-live="polite"></div><button type="button" class="btn o" onclick="replaceLocationImage()">Replace / Remove</button></div>
+   <div class="report-image-field"><div class="report-image-label">Main Object Image <span class="reg-req">*</span></div><input id="nf" class="photo-file-input" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onchange="prevMainObject(this)"><p class="field-help">JPG, PNG or WEBP · Max 5 MB</p><div id="npv" class="photo-preview" role="status" aria-live="polite"></div><button type="button" class="btn o" onclick="replaceMainObject()">Replace / Remove</button></div>
+   <div class="report-image-field"><div class="report-image-label">Location Image <span class="reg-req">*</span></div><input id="nlf" class="photo-file-input" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onchange="prevLocationImage(this)"><p class="field-help">JPG, PNG or WEBP · Max 5 MB</p><div id="nlpv" class="photo-preview" role="status" aria-live="polite"></div><button type="button" class="btn o" onclick="replaceLocationImage()">Replace / Remove</button></div>
   </div>
 </section>
  <section class="report-step" aria-labelledby="description-title"><h3 id="description-title">4. Add a short description <span class="optional">(optional)</span></h3><label class="sr-only" for="nd">Description</label><textarea id="nd" rows="3" maxlength="2000" placeholder="What's wrong? (optional)"></textarea></section>
@@ -103,6 +103,7 @@ function newRep(){if(!guard(['res']))return;PH='';LOCATION_PH='';submittingRepor
 const TILE_URL='https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
 const TILE_ATTRIBUTION='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>';
 let pickMapInstance=null,pickMarker=null,reportMap=null,markersLayer=null,pickResizeObserver=null,pickLayoutObserver=null,reportDetailMap=null,reportDetailMapObserver=null,reportDetailMapVisibilityObserver=null,locationWatchId=null,locationWatchTimer=null,bestLocation=null,locationTouched=false,barangayTouched=false,submittingReport=false;
+let imageViewerState={images:[],currentIndex:0,zoom:1,panX:0,panY:0,isDragging:false,startX:0,startY:0,imageEl:null,viewportEl:null};
 let allReports=[],selectedMapBarangay='All Barangays';
 function addBaseLayer(map){return L.tileLayer(TILE_URL,{maxZoom:19,attribution:TILE_ATTRIBUTION}).addTo(map)}
 const MAP_BARANGAYS=[
@@ -247,8 +248,8 @@ function onReportPhotoReady(data){AI_VERIFY=null;const wrap=$('ai-verify-wrap');
 function replaceReportPhoto(){const input=$('nf');if(input){input.value=''}PH='';AI_VERIFY=null;const pv=$('npv');if(pv)pv.innerHTML='';const wrap=$('ai-verify-wrap');if(wrap)wrap.hidden=true;renderAiVerify()}
 async function prevMainObject(input){try{PH=await readImg(input.files[0],1200);$('npv').innerHTML=PH?`<img class="ph" src="${PH}" alt="Main object image preview">`:'';updateReportSubmit()}catch(e){PH='';input.value='';$('npv').innerHTML=`<span class="err">${esc(e.message)}</span>`;updateReportSubmit()}}
 async function prevLocationImage(input){try{LOCATION_PH=await readImg(input.files[0],1200);$('nlpv').innerHTML=LOCATION_PH?`<img class="ph" src="${LOCATION_PH}" alt="Location image preview">`:'';updateReportSubmit()}catch(e){LOCATION_PH='';input.value='';$('nlpv').innerHTML=`<span class="err">${esc(e.message)}</span>`;updateReportSubmit()}}
-function replaceMainObject(){const input=$('nf');if(input)input.value='';PH='';$('npv').innerHTML='';updateReportSubmit()}
-function replaceLocationImage(){const input=$('nlf');if(input)input.value='';LOCATION_PH='';$('nlpv').innerHTML='';updateReportSubmit()}
+function replaceMainObject(){const input=$('nf');if(input)input.click()}
+function replaceLocationImage(){const input=$('nlf');if(input)input.click()}
 function aiStatusLabel(s){return{MATCH:'MATCH – Image appears consistent',REVIEW_REQUIRED:'REVIEW_REQUIRED – Manual review recommended',REJECTED:'REJECTED – Image not relevant to complaint categories',AI_UNAVAILABLE:'AI_UNAVAILABLE – Verification unavailable'}[s]||s||'No result'}
 
 function getScoreColor(percent){
@@ -492,20 +493,22 @@ function detail(id){clearReportDetailMap();PH='';if(!guard())return;const r=S.re
   return rank(a)-rank(b)||String(a.name||'').localeCompare(String(b.name||''));
  });
  const evidenceMissing=!r.photo&&!r.locationPhoto?'Both main object and location images are missing.':!r.photo?'The Main Object Image is missing.':!r.locationPhoto?'The Location Image is missing.':'';
+ const mainImageUrl=r.photo?`/api/img/r/${encodeURIComponent(r.id)}`:'';
+ const locationImageUrl=r.locationPhoto?`/api/img/r/${encodeURIComponent(r.id)}?kind=location`:'';
  $('app').innerHTML=`<section class="report-detail-page">
  <header class="report-detail-header"><div><p class="eyebrow">COMPLAINT DETAILS</p><h2>${esc(r.code)}</h2><p>${esc(r.cat)}${r.customCategory?` — ${esc(r.customCategory)}`:''}</p></div>${badge(r.status)}</header>
  <div class="report-detail-grid">
   <article class="card report-detail-main"><h3>Complaint Information</h3><dl class="report-detail-list"><div><dt>Category</dt><dd>${esc(r.cat)}${r.customCategory?` — ${r.customCategory}`:''}</dd></div><div><dt>Barangay</dt><dd>${esc(bname(r.brgy))}</dd></div><div><dt>Reported</dt><dd>${esc(fd(r.created))}</dd></div><div><dt>Reporter</dt><dd>${esc(st?r.formerReporter||uname(r.uid):'You')}</dd></div><div><dt>Assigned official</dt><dd>${esc(r.assignee?uname(r.assignee):'Not assigned')}</dd></div></dl><div class="report-description"><h4>Description</h4><p>${esc(r.desc||'No description provided.')}</p></div></article>
   ${aiDetailCard(r)}
-  <article class="card report-evidence-card"><h3>Uploaded Evidence</h3><div class="report-detail-images">
-   <figure>${r.photo?`<button type="button" class="report-image-button" onclick="openImageModal('/api/img/r/${r.id}','Main Object Image')" aria-label="View main object image larger"><img class="ph" src="/api/img/r/${r.id}" alt="Main object image"></button>`:'<div class="report-image-placeholder"><span aria-hidden="true">PHOTO</span><p>No main object image</p></div>'}<figcaption>Main Object Image</figcaption></figure>
-   <figure>${r.locationPhoto?`<button type="button" class="report-image-button" onclick="openImageModal('/api/img/r/${r.id}?kind=location','Location Image')" aria-label="View location image larger"><img class="ph" src="/api/img/r/${r.id}?kind=location" alt="Location image"></button>`:'<div class="report-image-placeholder"><span aria-hidden="true">LOCATION</span><p>No location image</p></div>'}<figcaption>Location Image</figcaption></figure>
+<article class="card report-evidence-card"><h3>Uploaded Evidence</h3><div class="report-detail-images">
+    <figure>${mainImageUrl?`<button type="button" class="report-image-button" onclick="openImageModal('${mainImageUrl}','Main Object Image','main')" aria-label="View main object image larger"><img class="ph" src="${mainImageUrl}" alt="Main object image"></button>`:'<div class="report-image-placeholder"><span aria-hidden="true">PHOTO</span><p>No main object image</p></div>'}<figcaption>Main Object Image</figcaption></figure>
+    <figure>${locationImageUrl?`<button type="button" class="report-image-button" onclick="openImageModal('${locationImageUrl}','Location Image','location')" aria-label="View location image larger"><img class="ph" src="${locationImageUrl}" alt="Location image"></button>`:'<div class="report-image-placeholder"><span aria-hidden="true">LOCATION</span><p>No location image</p></div>'}<figcaption>Location Image</figcaption></figure>
   </div></article>
   <article class="card report-location-card"><h3>Complaint Location</h3><p>${esc(r.loc||'No location description provided.')}</p>${coordinates?`<div id="rpt-map" class="report-map" role="region" aria-label="Report location map"></div><p id="rpt-map-msg" class="note" role="status" hidden>Map tiles could not be loaded. Check your internet connection and try again.</p>`:'<p class="mu">No pin location saved.</p>'}</article>
  </div>
- ${st&&open?`<article class="card report-actions-card"><h3>Complaint Actions</h3>${evidenceMissing?`<p class="report-evidence-warning" role="status">${esc(evidenceMissing)} Verification cannot proceed until the evidence is available.</p>`:''}<div class="report-action-fields"><label for="rm">Action remarks / rejection reason</label><textarea id="rm" rows="3" placeholder="Add remarks or explain a rejection"></textarea></div><div class="report-action-buttons"><button class="btn g" ${evidenceMissing?'disabled':''} onclick="act(${r.id},'VERIFIED')">Verify</button><button class="btn r" onclick="act(${r.id},'REJECTED')">Reject</button><button class="btn o" ${['VERIFIED','ASSIGNED'].includes(r.status)?'':'disabled'} onclick="act(${r.id},'IN PROGRESS')">Mark In Progress</button></div>
- <div class="report-assignment"><label for="as">Assign complaint</label><div class="row"><select id="as"><option value="">Assign to…</option>${asg.map(u=>`<option value="u${u.id}">${esc(u.name)} (${esc(u.pos||'Barangay Official')})</option>`).join('')}</select><button class="btn" onclick="assign(${r.id})">Assign</button></div></div>
- <div class="report-resolve"><h4>Resolve complaint</h4><p class="field-help">Resolution remarks and photo evidence are required.</p><label for="rr">Resolution remarks</label><textarea id="rr" rows="3" placeholder="Describe the resolution"></textarea><label for="rf">Resolution photo</label><input id="rf" type="file" accept="image/jpeg,image/png,image/webp" onchange="prev('rf','rpv',1200)"><div id="rpv" class="photo-preview"></div><button class="btn g" onclick="resolve(${r.id})">Resolve</button></div><p id="am" class="err" role="alert"></p></article>`:''}
+ ${st&&open?`<article class="card report-actions-card"><h3>Complaint Actions</h3>${evidenceMissing?`<p class="report-evidence-warning" role="status">${esc(evidenceMissing)} Verification cannot proceed until the evidence is available.</p>`:''}<div class="report-action-fields"><label for="rm">Action remarks / rejection reason</label><textarea id="rm" rows="3" placeholder="Add remarks or explain a rejection"></textarea></div><div class="report-action-buttons"><button type="button" class="btn g" ${evidenceMissing?'disabled':''} onclick="act(${r.id},'VERIFIED')">Verify</button><button type="button" class="btn r" onclick="act(${r.id},'REJECTED')">Reject</button><button type="button" class="btn o" ${['VERIFIED','ASSIGNED'].includes(r.status)?'':'disabled'} onclick="act(${r.id},'IN PROGRESS')">Mark In Progress</button></div>
+ <div class="report-assignment"><label for="as">Assign complaint</label><div class="row"><select id="as"><option value="">Assign to…</option>${asg.map(u=>`<option value="u${u.id}">${esc(u.name)} (${esc(u.pos||'Barangay Official')})</option>`).join('')}</select><button type="button" class="btn" onclick="assign(${r.id})">Assign</button></div></div>
+ <div class="report-resolve"><h4>Resolve complaint</h4><p class="field-help">Resolution remarks and photo evidence are required.</p><label for="rr">Resolution remarks</label><textarea id="rr" rows="3" placeholder="Describe the resolution"></textarea><label for="rf">Resolution photo</label><input id="rf" type="file" accept="image/jpeg,image/png,image/webp" onchange="prev('rf','rpv',1200)"><div id="rpv" class="photo-preview"></div><button type="button" class="btn g" onclick="resolve(${r.id})">Resolve</button></div><p id="am" class="err" role="alert"></p></article>`:''}
  ${st&&closed?`<article class="card report-actions-card"><h3>Reopen Report</h3><p class="mu">Return this report to Under Review so officials can continue managing it.</p><button class="btn" type="button" onclick="reopenReport(${r.id})">Reopen Report</button><p id="am" class="err" role="alert"></p></article>`:''}
  ${r.ev.length?`<article class="card"><h3>Resolution Evidence</h3><div class="resolution-evidence-grid">${r.ev.map(e=>`<div><p>${esc(e.desc)}<br><small>${esc(uname(e.by))}, ${esc(fd(e.at))}</small></p>${e.img?`<button type="button" class="report-image-button" onclick="openImageModal('/api/img/e/${e.id}','Resolution Evidence')" aria-label="View resolution evidence larger"><img class="ph" src="/api/img/e/${e.id}" alt="Resolution evidence"></button>`:''}</div>`).join('')}</div></article>`:''}
  <article class="card report-timeline-card"><h3>Status Timeline</h3><ul class="tl">${r.hist.map((h,index)=>{const latest=index===r.hist.length-1&&h.s===r.status,remark=h.rem||(index===0?'Report submitted and awaiting official review':`Status changed to ${h.s}`);return `<li${latest?' class="is-current" aria-current="step"':''}><span class="timeline-dot" aria-hidden="true"></span><div><b>${esc(h.s)}</b><small>${esc(fd(h.at))} — ${esc(uname(h.by))}</small><p>${esc(remark)}</p></div></li>`}).join('')}</ul></article>
@@ -519,16 +522,270 @@ function detail(id){clearReportDetailMap();PH='';if(!guard())return;const r=S.re
    if(typeof MutationObserver==='function'){reportDetailMapVisibilityObserver=new MutationObserver(invalidateReportDetailMap);reportDetailMapVisibilityObserver.observe($('app'),{attributes:true,attributeFilter:['class','style','hidden']});reportDetailMapVisibilityObserver.observe(rmapEl.parentElement,{attributes:true,attributeFilter:['class','style','hidden']})}
   }else if(rmapEl){const message=$('rpt-map-msg');if(message){message.textContent='The map could not be loaded.';message.hidden=false}}
 }
-async function openImageModal(src,title){
- const old=$('image-modal');if(old)old.remove();
- const modal=document.createElement('div');modal.id='image-modal';modal.className='image-modal';modal.setAttribute('role','dialog');modal.setAttribute('aria-modal','true');modal.setAttribute('aria-label',title);
- modal.innerHTML=`<div class="image-modal-dialog"><button type="button" class="image-modal-close" aria-label="Close image preview" onclick="closeImageModal()">×</button><h3>${esc(title)}</h3><img src="${esc(src)}" alt="${esc(title)}"></div>`;
- modal.onclick=e=>{if(e.target===modal)closeImageModal()};
- document.body.appendChild(modal);modal.querySelector('.image-modal-close').focus();
- document.addEventListener('keydown',closeImageModalOnEscape);
+async function openImageModal(src,title,imageType){
+  const old=$('image-modal');if(old)old.remove();
+
+  // Build images array from current report
+  const reportId=Number(new URLSearchParams(location.hash.split('/')[2]||0));
+  const r=S.reports.find(x=>x.id===reportId);
+  if(!r)return;
+
+  imageViewerState.images=[];
+  if(r.photo)imageViewerState.images.push({src:`/api/img/r/${r.id}`,title:'Main Object Image',type:'main'});
+  if(r.locationPhoto)imageViewerState.images.push({src:`/api/img/r/${r.id}?kind=location`,title:'Location Image',type:'location'});
+
+  // Find index of clicked image
+  imageViewerState.currentIndex=imageViewerState.images.findIndex(img=>img.type===imageType);
+  if(imageViewerState.currentIndex===-1)imageViewerState.currentIndex=0;
+
+  imageViewerState.zoom=1;
+  imageViewerState.panX=0;
+  imageViewerState.panY=0;
+
+  renderImageViewer();
+  document.addEventListener('keydown',handleViewerKeydown);
+  document.addEventListener('wheel',handleViewerWheel,{passive:false});
 }
-function closeImageModal(){const modal=$('image-modal');if(modal)modal.remove();document.removeEventListener('keydown',closeImageModalOnEscape)}
-function closeImageModalOnEscape(e){if(e.key==='Escape')closeImageModal()}
+function renderImageViewer(){
+  const img=imageViewerState.images[imageViewerState.currentIndex];
+  const hasNav=imageViewerState.images.length>1;
+
+  const modal=document.createElement('div');
+  modal.id='image-modal';
+  modal.className='image-modal';
+  modal.setAttribute('role','dialog');
+  modal.setAttribute('aria-modal','true');
+  modal.setAttribute('aria-label',img.title);
+
+  modal.innerHTML=`<div class="image-modal-overlay" onclick="closeImageViewer()"></div>
+    <div class="image-modal-dialog">
+      <button type="button" class="image-modal-close" aria-label="Close image viewer" onclick="closeImageViewer()">×</button>
+      ${hasNav?`<div class="image-modal-nav">
+          <button type="button" class="nav-btn prev-btn" onclick="navigateImage(-1)" aria-label="Previous image" ${imageViewerState.currentIndex===0?'disabled':''}>
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+          </button>
+          <span class="image-counter">${imageViewerState.currentIndex+1} of ${imageViewerState.images.length} — ${esc(img.title)}</span>
+          <button type="button" class="nav-btn next-btn" onclick="navigateImage(1)" aria-label="Next image" ${imageViewerState.currentIndex===imageViewerState.images.length-1?'disabled':''}>
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+          </button>
+        </div>`:''}
+      <div class="image-modal-toolbar">
+        <button type="button" class="zoom-btn" onclick="zoomInViewer()" aria-label="Zoom in">+</button>
+        <button type="button" class="zoom-btn" onclick="zoomOutViewer()" aria-label="Zoom out">−</button>
+        <button type="button" class="zoom-btn" onclick="resetZoomViewer()" aria-label="Reset zoom">⟲</button>
+        <span class="zoom-level" id="zoom-level">100%</span>
+      </div>
+      <h3 class="image-modal-title">${esc(img.title)}</h3>
+      <div class="image-modal-viewport" id="image-viewport">
+        <img id="modal-image" src="${esc(img.src)}" alt="${esc(img.title)}" draggable="false">
+      </div>
+    </div>`;
+
+  document.body.appendChild(modal);
+  document.body.style.overflow='hidden';
+
+  // Initialize elements
+  imageViewerState.imageEl=document.getElementById('modal-image');
+  imageViewerState.viewportEl=document.getElementById('image-viewport');
+
+  // Add drag/pan listeners
+  imageViewerState.viewportEl.addEventListener('mousedown',startDrag);
+  imageViewerState.viewportEl.addEventListener('touchstart',startDrag,{passive:false});
+  window.addEventListener('mousemove',doDrag);
+  window.addEventListener('touchmove',doDrag,{passive:false});
+  window.addEventListener('mouseup',endDrag);
+  window.addEventListener('touchend',endDrag);
+
+  // Double-click to zoom
+  imageViewerState.imageEl.addEventListener('dblclick',handleDoubleClick);
+
+  // Pinch-to-zoom
+  setupPinchZoom();
+
+  // Focus close button
+  modal.querySelector('.image-modal-close').focus();
+
+  // Apply initial transform
+  applyViewerTransform();
+
+  // Fade in animation
+  requestAnimationFrame(()=>modal.classList.add('visible'));
+}
+function closeImageViewer(){
+  const modal=$('image-modal');
+  if(modal){
+    modal.classList.remove('visible');
+    setTimeout(()=>modal.remove(),200);
+  }
+  document.body.style.overflow='';
+  document.removeEventListener('keydown',handleViewerKeydown);
+  document.removeEventListener('wheel',handleViewerWheel);
+
+  // Cleanup drag listeners
+  if(imageViewerState.viewportEl){
+    imageViewerState.viewportEl.removeEventListener('mousedown',startDrag);
+    imageViewerState.viewportEl.removeEventListener('touchstart',startDrag);
+  }
+  window.removeEventListener('mousemove',doDrag);
+  window.removeEventListener('touchmove',doDrag);
+  window.removeEventListener('mouseup',endDrag);
+  window.removeEventListener('touchend',endDrag);
+
+  if(imageViewerState.imageEl){
+    imageViewerState.imageEl.removeEventListener('dblclick',handleDoubleClick);
+  }
+
+  imageViewerState={
+    images:[],currentIndex:0,zoom:1,panX:0,panY:0,
+    isDragging:false,startX:0,startY:0,imageEl:null,viewportEl:null
+  };
+}
+function handleViewerKeydown(e){
+  if(e.key==='Escape'){closeImageViewer();return}
+  if(e.key==='ArrowLeft'){navigateImage(-1);return}
+  if(e.key==='ArrowRight'){navigateImage(1);return}
+  if(e.key==='+'||e.key==='='){e.preventDefault();zoomInViewer();return}
+  if(e.key==='-'){e.preventDefault();zoomOutViewer();return}
+  if(e.key==='0'){e.preventDefault();resetZoomViewer();return}
+}
+function handleViewerWheel(e){
+  if(!imageViewerState.imageEl)return;
+  e.preventDefault();
+  if(e.deltaY<0)zoomInViewer();
+  else zoomOutViewer();
+}
+function navigateImage(delta){
+  const newIndex=imageViewerState.currentIndex+delta;
+  if(newIndex<0||newIndex>=imageViewerState.images.length)return;
+
+  imageViewerState.currentIndex=newIndex;
+  imageViewerState.zoom=1;
+  imageViewerState.panX=0;
+  imageViewerState.panY=0;
+
+  const img=imageViewerState.images[imageViewerState.currentIndex];
+  imageViewerState.imageEl.src=img.src;
+  imageViewerState.imageEl.alt=img.title;
+  document.querySelector('.image-modal-title').textContent=img.title;
+  document.querySelector('.image-counter').textContent=`${imageViewerState.currentIndex+1} of ${imageViewerState.images.length} — ${img.title}`;
+
+  // Update nav buttons
+  document.querySelector('.prev-btn').disabled=imageViewerState.currentIndex===0;
+  document.querySelector('.next-btn').disabled=imageViewerState.currentIndex===imageViewerState.images.length-1;
+
+  applyViewerTransform();
+}
+function zoomInViewer(){
+  if(!imageViewerState.imageEl)return;
+  imageViewerState.zoom=Math.min(imageViewerState.zoom*1.25,6);
+  updateZoomLevel();
+  applyViewerTransform();
+}
+function zoomOutViewer(){
+  if(!imageViewerState.imageEl)return;
+  imageViewerState.zoom=Math.max(imageViewerState.zoom/1.25,0.15);
+  updateZoomLevel();
+  applyViewerTransform();
+}
+function resetZoomViewer(){
+  if(!imageViewerState.imageEl)return;
+  imageViewerState.zoom=1;
+  imageViewerState.panX=0;
+  imageViewerState.panY=0;
+  updateZoomLevel();
+  applyViewerTransform();
+}
+function updateZoomLevel(){
+  const el=document.getElementById('zoom-level');
+  if(el)el.textContent=`${Math.round(imageViewerState.zoom*100)}%`;
+}
+function applyViewerTransform(){
+  if(!imageViewerState.imageEl)return;
+  imageViewerState.imageEl.style.transform=`translate(${imageViewerState.panX}px, ${imageViewerState.panY}px) scale(${imageViewerState.zoom})`;
+  imageViewerState.imageEl.style.transformOrigin='0 0';
+}
+// Drag/Pan functionality
+function startDrag(e){
+  if(imageViewerState.zoom<=1)return; // Only pan when zoomed
+  e.preventDefault();
+  imageViewerState.isDragging=true;
+  const clientX=e.touches?e.touches[0].clientX:e.clientX;
+  const clientY=e.touches?e.touches[0].clientY:e.clientY;
+  imageViewerState.startX=clientX-imageViewerState.panX;
+  imageViewerState.startY=clientY-imageViewerState.panY;
+  imageViewerState.viewportEl.style.cursor='grabbing';
+  imageViewerState.imageEl.style.userSelect='none';
+}
+function doDrag(e){
+  if(!imageViewerState.isDragging)return;
+  e.preventDefault();
+  const clientX=e.touches?e.touches[0].clientX:e.clientX;
+  const clientY=e.touches?e.touches[0].clientY:e.clientY;
+  imageViewerState.panX=clientX-imageViewerState.startX;
+  imageViewerState.panY=clientY-imageViewerState.startY;
+  applyViewerTransform();
+}
+function endDrag(){
+  imageViewerState.isDragging=false;
+  if(imageViewerState.viewportEl)imageViewerState.viewportEl.style.cursor=imageViewerState.zoom>1?'grab':'zoom-in';
+  if(imageViewerState.imageEl)imageViewerState.imageEl.style.userSelect='';
+}
+function handleDoubleClick(e){
+  e.preventDefault();
+  if(imageViewerState.zoom>1){
+    resetZoomViewer();
+  }else{
+    // Zoom to 2x at click position
+    const rect=imageViewerState.imageEl.getBoundingClientRect();
+    const clickX=e.clientX-rect.left;
+    const clickY=e.clientY-rect.top;
+    imageViewerState.zoom=2;
+    // Center the click point
+    const viewportRect=imageViewerState.viewportEl.getBoundingClientRect();
+    imageViewerState.panX=viewportRect.width/2-clickX*2;
+    imageViewerState.panY=viewportRect.height/2-clickY*2;
+    updateZoomLevel();
+    applyViewerTransform();
+  }
+}
+// Touch pinch-to-zoom support
+let initialPinchDistance=null;
+let initialPinchZoom=null;
+let pinchCenter=null;
+
+function setupPinchZoom(){
+  const vp=imageViewerState.viewportEl;
+  if(!vp)return;
+  vp.addEventListener('touchstart',e=>{
+    if(e.touches.length===2){
+      e.preventDefault();
+      initialPinchDistance=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+      initialPinchZoom=imageViewerState.zoom;
+      pinchCenter={x:(e.touches[0].clientX+e.touches[1].clientX)/2,y:(e.touches[0].clientY+e.touches[1].clientY)/2};
+    }
+  },{passive:false});
+  vp.addEventListener('touchmove',e=>{
+    if(e.touches.length===2&&initialPinchDistance!==null){
+      e.preventDefault();
+      const currentDistance=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+      const scale=currentDistance/initialPinchDistance;
+      imageViewerState.zoom=Math.min(Math.max(initialPinchZoom*scale,0.15),6);
+      updateZoomLevel();
+      applyViewerTransform();
+    }
+  },{passive:false});
+  vp.addEventListener('touchend',e=>{
+    if(e.touches.length<2){
+      initialPinchDistance=null;
+      initialPinchZoom=null;
+      pinchCenter=null;
+    }
+  });
+}
+
+// Call setupPinchZoom in renderImageViewer after viewportEl is set
+// (We'll add this call in the renderImageViewer function)
+
 async function act(id,s){
  await guarded(async()=>{
   const rem=$('rm')?$('rm').value.trim():'';

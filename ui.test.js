@@ -62,7 +62,7 @@ async function login(w,e,p){console.log('login',e,w.location.hash);await visit(w
  const attentionLink=attention.querySelector('tbody a[href^="#/r/"]');
  assert(attentionLink&&attention.querySelector('tbody .bd'),'needs-attention rows include status and the matching complaint link');
  const attentionHref=attentionLink.getAttribute('href');await visit(w,attentionHref);assert(/Complaint Information/.test($(w,'app').textContent),'dashboard View action opens the linked complaint details');
- for(const h of ['#/dash','#/reports','#/map','#/analytics','#/barangays','#/b/1','#/users','#/chat-insights','#/logs','#/notifs','#/r/1','#/r/3','#/residents'])await visit(w,h);
+ for(const h of ['#/dash','#/reports','#/map','#/analytics','#/barangays','#/b/1','#/users','#/logs','#/notifs','#/r/1','#/r/3','#/residents','#/chat-insights']){await visit(w,h);if(/^#\/r\/\d+$/.test(h)&&$(w,'rf'))assert.notEqual(w.getComputedStyle($(w,'rf')).position,'absolute','resolution photo input is not stretched over the report page')}
  await visit(w,'#/users');
  const typeUserId=w.eval("S.users.find(u=>u.pos==='Barangay Kagawad'&&u.brgy===1).id"),typeUserRow=$(w,'app').querySelector(`tr[data-user-row="${typeUserId}"]`);
  $(w,'app').querySelector('.user-menu-btn[data-uid="1"]').click();assert(!$(w,'userActionMenu').textContent.includes('Change Account Type'),'super admin has no account-type action');w.closeUserMenu();
@@ -106,6 +106,10 @@ async function login(w,e,p){console.log('login',e,w.location.hash);await visit(w
  assert.deepEqual(assignmentOptions,['Assign to…','Maria Santos (Barangay Captain)','Ramon Dizon (Barangay Kagawad)'],'assignment options are scoped and sorted Captain-first then Kagawad');
  assignSelect.value='u'+w.eval("S.users.find(u=>u.pos==='Barangay Kagawad'&&u.brgy===2).id");await w.assign(4);
  assert(/Ramon Dizon/.test($(w,'app').textContent)&&/Assigned official/.test($(w,'app').textContent),'detail page shows the assigned Kagawad');
+ await visit(w,'#/reports');const reportViewButton=$(w,'app').querySelector('.report-table tbody button');
+ assert(reportViewButton&&reportViewButton.type==='button','report row View action is a non-submitting button');
+ reportViewButton.click();await until(()=>/^#\/r\/\d+$/.test(w.location.hash));await until(()=>/Complaint Information/.test($(w,'app').textContent));
+ assert(/Complaint Information/.test($(w,'app').textContent),'report row View button opens the selected report');
  await visit(w,'#/reports');const assignedRow=[...$(w,'app').querySelectorAll('.report-table-full tbody tr')].find(row=>row.cells[0].textContent==='OF-2026-000004');
  assert($(w,'reports-export')&&$(w,'reports-export').textContent.includes('Data Reports'),'staff report page shows Data Reports export');
  assert(assignedRow&&assignedRow.cells[7].textContent==='Ramon Dizon','Data Reports table shows the assigned Kagawad');
@@ -161,6 +165,17 @@ w.L.polygon=(latLngs,options)=>{w.__polygonOptions=options;return{addTo(){return
  await visit(w,'#/r/7');
  assert($(w,'rpt-map')&&detailMapOptions&&detailMapOptions.dragging===false,'complaint detail has a read-only map');
  assert(/No main object image/.test(seededDetail)&&/No location image/.test(seededDetail),'missing evidence uses clear placeholders');
+ const photoReport=w.eval("S.reports.find(r=>r.id===7)"),savedPhotos={photo:photoReport.photo,locationPhoto:photoReport.locationPhoto};
+ w.eval("(()=>{const r=S.reports.find(r=>r.id===7);r.photo=true;r.locationPhoto=true;detail(7)})()");
+ const photoButtons=[...$(w,'app').querySelectorAll('.report-detail-images .report-image-button')];
+ assert.equal(photoButtons.length,2,'uploaded main and location photos are the only clickable evidence areas');
+ photoButtons[0].click();assert.equal($(w,'image-modal').querySelector('img').getAttribute('src'),'/api/img/r/7','main object preview uses the selected report image');
+ w.closeImageModal();photoButtons[1].click();assert.equal($(w,'image-modal').querySelector('img').getAttribute('src'),'/api/img/r/7?kind=location','location preview uses the selected report image');
+ w.closeImageModal();w.eval(`(()=>{const r=S.reports.find(r=>r.id===7);r.photo=${JSON.stringify(savedPhotos.photo)};r.locationPhoto=${JSON.stringify(savedPhotos.locationPhoto)};detail(7)})()`);
+ const emptyPhotos=[...$(w,'app').querySelectorAll('.report-image-placeholder')];
+ assert.equal(emptyPhotos.length,2,'missing photos remain non-clickable placeholders');
+ assert(emptyPhotos.every(button=>button.disabled)&&!$(w,'app').querySelector('.report-detail-images input[type="file"]'),'empty evidence areas cannot open an upload picker');
+ emptyPhotos.forEach(placeholder=>placeholder.click());assert.equal($(w,'image-modal'),null,'clicking empty placeholders does nothing');
  const savedDetailCoords=w.eval("(()=>{const r=S.reports.find(r=>r.id===7);return{lat:r.lat,lng:r.lng}})()");
  w.eval("S.reports.find(r=>r.id===7).lat=null;S.reports.find(r=>r.id===7).lng=null;detail(7)");
  assert(/No pin location saved/.test($(w,'app').textContent)&&!$(w,'rpt-map'),'complaint without coordinates shows a safe no-pin message');
@@ -275,7 +290,13 @@ w.L.polygon=(latLngs,options)=>{w.__polygonOptions=options;return{addTo(){return
  w.api=profileApi;w.eval(`renderProfile(${originalProfile},false)`);
  for(const h of ['#/dash','#/reports','#/new','#/notifs','#/track','#/r/1'])await visit(w,h);
  assert(!/AI Verification/.test(await visit(w,'#/r/1')),'resident report details omit AI assessment');
- await visit(w,'#/new');assert.equal($(w,'app').querySelectorAll('.category-chip').length,6,'six category buttons');assert.equal($(w,'nla').type,'hidden','latitude is hidden');assert.equal($(w,'nlo').type,'hidden','longitude is hidden');assert($(w,'submit-report').disabled,'submit disabled before pin');assert(/Tap the map or drag the pin/.test($(w,'app').textContent),'pin instructions');const geocodeApi=w.api;w.api=async(p,b)=>String(p).startsWith('geocode/')?{address:{}}:geocodeApi(p,b);
+ await visit(w,'#/new');assert.equal($(w,'app').querySelectorAll('.category-chip').length,6,'six category buttons');assert.equal($(w,'nla').type,'hidden','latitude is hidden');assert.equal($(w,'nlo').type,'hidden','longitude is hidden');assert($(w,'submit-report').disabled,'submit disabled before pin');assert(/Tap the map or drag the pin/.test($(w,'app').textContent),'pin instructions');
+ let photoPickerRequests=0;$(w,'nf').click=()=>photoPickerRequests++;$(w,'nlf').click=()=>photoPickerRequests++;
+ $(w,'app').querySelectorAll('.report-image-label').forEach(label=>label.click());assert.equal(photoPickerRequests,0,'photo labels do not open the file picker');
+ const photoControls=[...$(w,'app').querySelectorAll('.report-image-field button')];photoControls.forEach(button=>button.click());assert.equal(photoPickerRequests,2,'Replace / Remove buttons open the picker when no photo is selected');
+ w.eval("PH='data:image/jpeg;base64,photo';LOCATION_PH='data:image/jpeg;base64,photo'");$(w,'npv').innerHTML='<img>';$(w,'nlpv').innerHTML='<img>';
+ photoControls[0].click();photoControls[1].click();assert(w.eval('!PH&&!LOCATION_PH')&&!$(w,'npv').innerHTML&&!$(w,'nlpv').innerHTML,'Replace / Remove buttons clear selected photos');
+ const geocodeApi=w.api;w.api=async(p,b)=>String(p).startsWith('geocode/')?{address:{}}:geocodeApi(p,b);
  let geoSuccess,geoError,geoOptions,clearedWatches=[],watchNumber=0;
  Object.defineProperty(w.navigator,'geolocation',{configurable:true,value:{watchPosition(success,error,options){geoSuccess=success;geoError=error;geoOptions=options;return++watchNumber},clearWatch(id){clearedWatches.push(id)}}});
  $(w,'app').querySelector('[data-category="Damaged Road"]').click();w.useGeo();
